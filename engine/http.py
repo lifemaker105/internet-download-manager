@@ -7,6 +7,7 @@ import inspect
 import os
 import time
 from contextlib import suppress
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Sequence
 
@@ -19,6 +20,10 @@ from .limits import HostLimiter, HostPolicy, host_key, retry_delay
 from .segments import SegmentPool, initial_segments
 from .validator import if_range, verify_identity, verify_range
 from .writer import PositionedWriter, finalize
+
+
+class _RangeIgnored(Exception):
+    """Stop all positioned writes before restarting from offset zero."""
 
 
 class HttpEngine:
@@ -156,7 +161,8 @@ class HttpEngine:
                                     identity)
                 range_mode = identity.size is not None and identity.range_supported
                 if request.resume and not range_mode:
-                    raise RemoteChangedError("Server no longer supports verified byte ranges")
+                    await checkpoint([])
+                    segments = None
                 if segments and not range_mode:
                     raise RemoteChangedError("Persisted segments cannot resume without ranges")
                 if identity.size == 0 or not range_mode:
@@ -219,6 +225,10 @@ class HttpEngine:
                                                  max_connections=policy.max_connections)
                                     raise DownloadError("retryable", f"HTTP {response.status}")
                                 if range_mode:
+                                    if response.status == 200:
+                                        if if_range(identity):
+                                            verify_identity(identity, self._identity(response))
+                                        raise _RangeIgnored
                                     verify_range(response.status, response.headers, start, end,
                                                  identity.size)
                                     if if_range(identity):
@@ -284,18 +294,25 @@ class HttpEngine:
                         request.max_connections if range_mode else 1)]
                     try:
                         await asyncio.gather(*tasks)
-                    except BaseException:
+                    except BaseException as exc:
                         for task in tasks:
                             task.cancel()
                         await asyncio.gather(*tasks, return_exceptions=True)
-                        raise
+                        if not isinstance(exc, _RangeIgnored):
+                            raise
+                        # The plain stream overwrites the entire part. Invalidate
+                        # old offsets first, even if this attempt also crashes.
+                        await checkpoint([])
+                        identity = replace(identity, range_supported=False)
+                        pool = None
+                if pool:
                     async with gate:
                         await sync_checkpoint(force=True)
                     if not await pool.complete():
                         raise DownloadError("incomplete", "Not all byte ranges downloaded")
                 else:
                     if identity.size != 0:
-                        await self._stream_plain(session, request, writer, pause_event, identity.size)
+                        await self._stream_plain(session, request, writer, pause_event, identity)
                     await writer.sync()
                     if identity.size is not None:
                         await checkpoint([SegmentSnapshot(0, 0, identity.size, identity.size)])
@@ -318,7 +335,7 @@ class HttpEngine:
 
     async def _stream_plain(self, session: aiohttp.ClientSession,
                             request: DownloadRequest, writer: PositionedWriter,
-                            pause_event: asyncio.Event, expected_size: int | None) -> None:
+                            pause_event: asyncio.Event, identity: RemoteIdentity) -> None:
         """Non-resumable stream: no range claims and no partial checkpoints."""
         async with session.get(request.url, headers=self._headers(request),
                                proxy=request.proxy) as response:
@@ -326,6 +343,8 @@ class HttpEngine:
                 raise DownloadError("http_error", f"Stream HTTP {response.status}")
             if response.headers.get("Content-Encoding", "identity").lower() != "identity":
                 raise DownloadError("encoded_stream", "Server sent compressed file bytes")
+            if if_range(identity):
+                verify_identity(identity, self._identity(response))
             offset = 0
             async for data in response.content.iter_chunked(request.chunk_size):
                 await pause_event.wait()
@@ -333,7 +352,7 @@ class HttpEngine:
                     raise asyncio.CancelledError()
                 await writer.write(offset, data)
                 offset += len(data)
-            if expected_size is not None and offset != expected_size:
+            if identity.size is not None and offset != identity.size:
                 raise DownloadError("size_mismatch", "Stream length changed")
 
     @staticmethod
