@@ -1,115 +1,89 @@
-# IDM Browser Extension (MVP)
+# IDM Bridge for Chrome and Edge
 
-This extension captures source download URLs from pages and sends them to the local IDM desktop app.
+Load this directory as an unpacked Manifest V3 extension. The browser launches
+`org.prism.idm` using Native Messaging. The host talks only to the desktop API
+on `127.0.0.1:6801`. The extension has no pairing code, desktop secret or HTTP
+fallback. The legacy desktop entry point does not start this API yet.
 
-## Features
+## Running the Phase 4 bridge
 
-- Context-menu item: `Download with IDM`
-- Auto-capture of browser downloads (send to IDM automatically)
-- HLS stream detection from live network requests (`.m3u8` / MPEGURL response types)
-- Quality parsing from HLS master playlists (360p/720p/1080p and bitrate variants)
-- Popup stream panel with per-stream quality picker
-- `Export URL` action for external playback tools (VLC/IDM/manual)
-- Popup with:
-  - Scan current page source to IDM
-  - Connection test
-  - Host, port, and auth token settings
-  - Auto-capture toggle
-  - Auto-capture mode: all / strict / balanced / aggressive
-- Talks to local bridge API at `http://127.0.0.1:6800` by default
+Install this checkout into the desktop Python environment to generate the
+`prism-native-host` console launcher. Use its absolute path, including the
+`.exe` suffix on Windows. During development, run the following from the repo
+root in that environment. Keep the process open while using the extension.
 
-## Install (unpacked)
+```python
+from pathlib import Path
+from aiohttp import web
+from core.manager import CoreManager
+from ipc import PORT
+from ipc.app import create_app
 
-1. Open your browser extensions page.
-2. Enable Developer Mode.
-3. Load unpacked extension folder: `extension/`.
+home = Path.home()
+core = CoreManager(home / ".idm" / "prism.db")
+web.run_app(create_app(core, home / "Downloads"), host="127.0.0.1", port=PORT,
+            access_log=None, handler_cancellation=True)
+```
 
-## Configure with desktop app
+The server creates a per-user secret at `~/.idm/ipc.token`. Both processes must
+run as the same user. The native host only reads this file. Keep it private.
 
-- Ensure desktop app bridge server is enabled in `config.json`:
-  - `server.enabled = true`
-  - `server.host = "127.0.0.1"`
-  - `server.port = 6800`
-  - Optional: `server.auth_token = "your-token"`
-- In popup settings, enter same host/port/token.
-- Keep `Auto-capture browser downloads` enabled.
-- Use mode `all` to force every browser download through IDM.
-- Optional: enable `Forward browser cookies` only when needed for authenticated downloads. Add domains to the allowlist to permit forwarding; an empty allowlist blocks cookie forwarding.
+## Registering a host
 
-## Notes about auto-capture
+1. In Chrome or Edge, enable developer mode on the extensions page, load this
+   folder and copy the extension ID. Use only IDs of your installed builds.
+2. Generate a native manifest with the Python helper below. Replace the example
+   ID. Pass both IDs in the list if Chrome and Edge assigned different ones.
+3. Register the manifest for your browser, then use **Settings → Check connection**.
 
-- Requires extension `downloads` permission (already included in manifest).
-- Uses click interception for download-style buttons/links so IDM receives the URL before the browser save dialog.
-- Adds an inline `IDM` mini-button next to detected download links; click it to force that specific link through IDM.
-- For image/video/audio right-click, extension prioritizes real media source URL (`srcUrl`) instead of wrapper page links.
-- Popup `Scan Page Source to IDM` crawls page links/media/meta tags and sends the best direct source candidate.
-- Modes:
-  - `all`: capture every browser download URL (recommended for IDM-first behavior)
-  - `strict`: only obvious downloadable files (archives/installers)
-  - `balanced`: strict + common media/docs (recommended)
-  - `aggressive`: balanced + query/path download hints
-- If auto-capture is enabled and IDM accepts the URL, browser download is cancelled.
-- If IDM is unreachable or rejects the URL, browser download falls back automatically.
+```python
+import json
+import shutil
+from pathlib import Path
+from ipc.native_host import HOST_NAME, manifest
 
-## HLS stream detection and selection
+launcher = shutil.which("prism-native-host")
+if not launcher:
+    raise RuntimeError("Activate the environment containing prism-native-host")
+ids = ["abcdefghijklmnopabcdefghijklmnop"]
+target = Path.home() / ".idm" / (HOST_NAME + ".json")
+target.parent.mkdir(parents=True, exist_ok=True)
+target.write_text(json.dumps(manifest(Path(launcher).resolve(), ids), indent=2), encoding="utf-8")
+```
 
-- The background service worker listens to `chrome.webRequest` for:
-  - URL patterns that look like HLS playlists (`.m3u8`, `manifest`, `playlist`, `format=m3u8`)
-  - Response `content-type` headers such as `application/vnd.apple.mpegurl`
-- Requests are filtered to reduce noise:
-  - Ignores analytics/ad/tracking endpoints
-  - Ignores static assets like css/js/images/fonts
-  - Uses request dedupe windows to avoid re-parsing duplicate captures
-- For each detected playlist, the extension:
-  - Fetches and parses the manifest
-  - Extracts stream variants (`#EXT-X-STREAM-INF`) with resolution and bandwidth
-  - Extracts segments and metadata from media playlists
-  - Flags encrypted streams when `#EXT-X-KEY` exists
-- Failed parse attempts are retried with exponential backoff.
+On Windows, set the default string value of the appropriate registry key to
+the absolute path of the generated JSON file.
 
-### Blob-player compatibility
+- Chrome uses `HKCU\Software\Google\Chrome\NativeMessagingHosts\org.prism.idm`.
+- Edge uses `HKCU\Software\Microsoft\Edge\NativeMessagingHosts\org.prism.idm`.
 
-- Blob players usually build `blob:` URLs from playlists already fetched by JavaScript.
-- The extension captures those network playlist URLs before blob conversion, then exposes them in popup.
-- Works for many modern sites including lazy-loaded/AJAX-loaded players, as long as playlist fetch is visible to browser network stack.
+On Linux, copy `org.prism.idm.json` into the browser's user configuration
+directory under `NativeMessagingHosts/`, for example
+`~/.config/google-chrome/NativeMessagingHosts/` or
+`~/.config/microsoft-edge/NativeMessagingHosts/`.
 
-### Popup workflow
+## Capture and privacy
 
-1. Open target video page and start playback.
-2. Open extension popup.
-3. In `Detected Video Streams`:
-   - Use `Refresh` to resync active-tab detections.
-   - Pick desired quality from dropdown.
-   - Use `Export URL` to copy selected stream URL.
-   - Use `Download` to send selected stream to IDM bridge.
+- Use **Download with IDM** on a link or media item, or the inline **+ IDM**
+  button. The popup lists jobs and offers commands appropriate to their state.
+- Automatic capture pauses matching browser downloads and cancels them only
+  after IDM returns a job ID. Failure resumes the browser download. A failed
+  handoff is never queued for a second, unexpected download.
+- **Download Page Links** submits up to 100 detected links and media URLs.
+  Page scans and stream detection run in the isolated content script.
+- Cookie forwarding is off by default. To opt in, enter exact origins under
+  **General** and approve the browser permission. Only explicit, individual
+  downloads with a matching page and target origin can receive cookies.
+  Automatic capture, batch requests and HLS playlists omit them.
+  Cross-origin referrers are reduced to the origin. HTTPS to HTTP omits them.
+- A missing host or stopped desktop API is reported in the popup. Check the
+  registered launcher, the allowed extension ID and the running desktop API.
 
-## Testing checklist
+## Native messages
 
-### Functional
-
-- Verify `.m3u8` detections appear in popup on multiple sites.
-- Verify quality options match expected variants.
-- Verify exported URLs play in VLC or can be queued in IDM.
-
-### Integration
-
-- Confirm permissions in `manifest.json` include `webRequest`, `webRequestBlocking`, `activeTab`, `scripting`, and host access.
-- Confirm popup actions call background message handlers without errors.
-- Confirm service worker can fetch and parse detected manifests.
-
-### Edge cases
-
-- Blob-based players where only blob URL is visible in page source (network capture should still detect playlist URL).
-- Multiple simultaneous streams in one tab.
-- Encrypted playlists (`#EXT-X-KEY`) and sites with aggressive request patterns.
-
-### Performance
-
-- Confirm browsing remains responsive while playback is active.
-- Confirm stream store is bounded/TTL-pruned and deduped.
-- Confirm retries are limited and backoff-based.
-
-## Endpoints used
-
-- `GET /api/health`
-- `POST /api/add`
+Each request is a UTF-8 JSON object framed by a four-byte little-endian length.
+The host accepts `health`, `list_downloads`, `add_download` and `command`.
+For example, `{"action":"add_download","payload":{"url":"https://example.org/file.zip"}}`
+queues a file. For commands include `id` and `command` in the payload, plus
+`new_url` and optional `headers` when refreshing an expired URL.
+Replies contain `ok` and either `data` or `error`.

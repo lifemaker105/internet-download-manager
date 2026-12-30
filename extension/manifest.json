@@ -1,32 +1,25 @@
 {
   "manifest_version": 3,
   "name": "IDM Bridge",
-  "description": "Feature-rich local bridge for IDM desktop download manager.",
-  "version": "0.3.0",
+  "description": "Send browser downloads to the local IDM desktop app via Native Messaging.",
+  "version": "0.4.0",
   "minimum_chrome_version": "114",
   "permissions": [
-    "contextMenus",
+    "nativeMessaging",
     "downloads",
     "storage",
-    "scripting",
-    "notifications",
-    "tabs",
-    "webRequest",
-    "cookies",
-    "alarms"
+    "contextMenus",
+    "activeTab"
   ],
-  "optional_permissions": [],
-  "host_permissions": [
-    "http://localhost:6800/*",
-    "http://127.0.0.1:6800/*",
-    "http://localhost:6677/*",
-    "http://127.0.0.1:6677/*"
+  "optional_permissions": [
+    "cookies"
   ],
   "optional_host_permissions": [
-    "<all_urls>"
+    "http://*/*",
+    "https://*/*"
   ],
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "background/service_worker.js"
   },
   "icons": {
     "16": "icons/icon16.png",
@@ -46,22 +39,16 @@
   "content_scripts": [
     {
       "matches": [
-        "<all_urls>"
+        "http://*/*",
+        "https://*/*"
       ],
+      "run_at": "document_idle",
       "js": [
-        "download-scorer.js",
-        "content.js"
-      ],
-      "run_at": "document_idle"
-    }
-  ],
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "content/injected_network_hooks.js"
-      ],
-      "matches": [
-        "<all_urls>"
+        "shared/rule_engine.js",
+        "shared/download-signals.js",
+        "shared/download-scorer.js",
+        "content/injected_network_hooks.js",
+        "content/capture_clicks.js"
       ]
     }
   ]
