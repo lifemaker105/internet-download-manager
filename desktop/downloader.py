@@ -1,3 +1,4 @@
-"""Compatibility exports for downloader modules."""
+"""Public transfer values for desktop integrations. Dispatch through DesktopBridge."""
+from core.models import DownloadRecord, DownloadSpec
 
-from core.downloader import *  # noqa: F403
+__all__ = ["DownloadRecord", "DownloadSpec"]

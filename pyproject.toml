@@ -8,7 +8,7 @@ version = "1.0.0"
 description = "Internet Download Manager — professional multi-threaded download accelerator with browser integration"
 readme = "README.md"
 license = {text = "MIT"}
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 authors = [
     {name = "IDM Team"},
 ]
@@ -69,8 +69,11 @@ idm = "main:main"
 [project.gui-scripts]
 idm-gui = "main:main"
 
+[tool.setuptools]
+py-modules = ["main"]
+
 [tool.setuptools.packages.find]
-include = ["ipc*", "engine*", "core*", "server*", "ui*", "utils*"]
+include = ["desktop*", "ipc*", "engine*", "core*", "server*", "ui*", "utils*"]
 exclude = ["tests*", "extension*"]
 
 # --- Tool Configuration ---

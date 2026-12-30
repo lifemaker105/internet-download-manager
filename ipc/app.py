@@ -1,6 +1,7 @@
-"""Local REST and SSE server. The legacy desktop entry point remains independent."""
+"""Local REST and SSE server. Shared by the desktop and headless runtime."""
 from __future__ import annotations
 
+import socket
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -61,9 +62,13 @@ async def serve(manager: CoreManager, download_dir: str | Path, *, port: int = P
     """Yield the loopback base URL. A port of zero requests an ephemeral test port."""
     app = create_app(manager, download_dir, token_path=token_path, manage_core=manage_core)
     runner = web.AppRunner(app, access_log=None, handler_cancellation=True)
-    try:
-        await runner.setup()
-        await web.TCPSite(runner, "127.0.0.1", port).start()
-        yield f"http://127.0.0.1:{runner.addresses[0][1]}"
-    finally:
-        await runner.cleanup()
+    # Claim the port before starting recovery so a second launch cannot requeue
+    # jobs still being written by the running application.
+    with socket.create_server(("127.0.0.1", port)) as sock:
+        sock.setblocking(False)
+        try:
+            await runner.setup()
+            await web.SockSite(runner, sock).start()
+            yield f"http://127.0.0.1:{sock.getsockname()[1]}"
+        finally:
+            await runner.cleanup()

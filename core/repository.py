@@ -5,7 +5,7 @@ import asyncio
 import json
 from collections.abc import Mapping, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import fields
+from dataclasses import asdict, fields
 from pathlib import Path
 from uuid import uuid4
 
@@ -16,6 +16,7 @@ from utils.credentials import decrypt_secret, encrypt_secret
 
 from .migrations import migrate
 from .models import DownloadRecord, DownloadSpec, SegmentRecord, timestamp
+from .settings import Settings
 from .state import Status, validate_transition
 
 _COLUMNS = ", ".join(f.name for f in fields(DownloadRecord))
@@ -222,3 +223,21 @@ class Repository:
                 max_connections=excluded.max_connections, cooldown_until=excluded.cooldown_until,
                 updated_at=excluded.updated_at""",
                 (policy.host, policy.max_connections, policy.cooldown_until, timestamp()))
+
+    async def load_settings(self, defaults: Settings) -> Settings:
+        async with self._connection() as db:
+            rows = await db.execute_fetchall("SELECT value FROM settings WHERE key='prism.v2'")
+        return Settings(**json.loads(rows[0][0])) if rows else defaults
+
+    async def save_settings(self, settings: Settings) -> None:
+        async with self._connection(write=True) as db:
+            await db.execute("""
+                INSERT INTO settings(key,value) VALUES('prism.v2',?)
+                ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+                (json.dumps(asdict(settings)),))
+
+    async def durable_bytes(self) -> dict[str, int]:
+        async with self._connection() as db:
+            rows = await db.execute_fetchall("""
+                SELECT download_id, SUM(durable_end-start) FROM segments GROUP BY download_id""")
+        return dict(rows)

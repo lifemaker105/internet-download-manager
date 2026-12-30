@@ -2,13 +2,12 @@
 from __future__ import annotations
 
 import asyncio
-import email.utils
 import inspect
 import os
 import time
 from contextlib import suppress
 from dataclasses import replace
-from datetime import datetime, timezone
+from collections.abc import Awaitable, Callable
 from typing import Sequence
 
 import aiohttp
@@ -16,6 +15,7 @@ import aiohttp
 from .events import (CheckpointCallback, DownloadError, DownloadRequest,
                      DownloadResult, EngineEvent, EventCallback, RemoteChangedError,
                      RemoteIdentity, SegmentSnapshot, UrlExpiredError)
+from .headers import parse_retry_after, request_headers, response_identity
 from .limits import HostLimiter, HostPolicy, host_key, retry_delay
 from .segments import SegmentPool, initial_segments
 from .validator import if_range, verify_identity, verify_range
@@ -29,7 +29,8 @@ class _RangeIgnored(Exception):
 class HttpEngine:
     """Engine-only executor. Core supplies durable checkpoint and host-policy sinks."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, throttle: Callable[[int], Awaitable[None]] | None = None) -> None:
+        self._throttle = throttle
         self._cancelled: set[str] = set()
         self._paused: dict[str, asyncio.Event] = {}
 
@@ -47,33 +48,19 @@ class HttpEngine:
         self._cancelled.add(job_id)
         self.resume(job_id)
 
-    @staticmethod
-    def _headers(request: DownloadRequest) -> dict[str, str]:
-        headers = {str(k): str(v) for k, v in request.headers.items()}
-        for key in list(headers):
-            if key.lower() in {"range", "if-range", "accept-encoding", "host",
-                               "content-length", "transfer-encoding"}:
-                headers.pop(key)
-        if request.referer and not any(k.lower() == "referer" for k in headers):
-            headers["Referer"] = request.referer
-        if request.cookies and not any(k.lower() == "cookie" for k in headers):
-            headers["Cookie"] = request.cookies
-        headers["Accept-Encoding"] = "identity"
-        return headers
-
     async def probe(self, request: DownloadRequest,
                     session: aiohttp.ClientSession | None = None) -> RemoteIdentity:
         owned = session is None
         if session is None:
             session = aiohttp.ClientSession(auto_decompress=False)
         try:
-            headers = self._headers(request)
+            headers = request_headers(request)
             async with session.head(request.url, headers=headers, proxy=request.proxy,
                                     allow_redirects=True) as resp:
                 if resp.status in (403, 410) and request.resume:
                     raise UrlExpiredError(resp.status)
                 if resp.status < 400:
-                    identity = self._identity(resp)
+                    identity = response_identity(resp)
                     if identity.range_supported:
                         return identity
                 elif resp.status not in (405, 501):
@@ -85,7 +72,7 @@ class HttpEngine:
                     raise UrlExpiredError(resp.status)
                 if resp.status not in (200, 206):
                     raise DownloadError("http_error", f"Probe HTTP {resp.status}")
-                identity = self._identity(resp)
+                identity = response_identity(resp)
                 if resp.status == 206 and identity.size is not None:
                     verify_range(resp.status, resp.headers, 0, 1, identity.size)
                     return RemoteIdentity(identity.url, identity.size, identity.etag,
@@ -95,21 +82,6 @@ class HttpEngine:
         finally:
             if owned:
                 await session.close()
-
-    @staticmethod
-    def _identity(resp: aiohttp.ClientResponse) -> RemoteIdentity:
-        size: int | None = None
-        raw_range = resp.headers.get("Content-Range", "")
-        if resp.status == 206 and "/" in raw_range:
-            raw_total = raw_range.rsplit("/", 1)[-1]
-            if raw_total.isdigit():
-                size = int(raw_total)
-        elif resp.headers.get("Content-Length", "").isdigit():
-            size = int(resp.headers["Content-Length"])
-        return RemoteIdentity(str(resp.url), size, resp.headers.get("ETag"),
-                              resp.headers.get("Last-Modified"),
-                              resp.status == 206 or "bytes" in
-                              resp.headers.get("Accept-Ranges", "").lower())
 
     async def download(self, request: DownloadRequest, *,
                        checkpoint: CheckpointCallback,
@@ -204,7 +176,7 @@ class HttpEngine:
                         end = await pool.end(segment_id)
                         if start >= end:
                             return
-                        headers = self._headers(request)
+                        headers = request_headers(request)
                         if range_mode:
                             headers["Range"] = f"bytes={start}-{end - 1}"
                             # Condition all resume/retry reads on the original identity.
@@ -218,7 +190,7 @@ class HttpEngine:
                                 if response.status in (403, 410) and (request.resume or attempts > 0):
                                     raise UrlExpiredError(response.status)
                                 if response.status in (429, 503):
-                                    retry_after = self._retry_after(response.headers.get("Retry-After"))
+                                    retry_after = parse_retry_after(response.headers.get("Retry-After"))
                                     policy = await limiter.penalize(retry_after=retry_after)
                                     await save_policy(policy)
                                     await report("host_limited", host=policy.host,
@@ -227,12 +199,12 @@ class HttpEngine:
                                 if range_mode:
                                     if response.status == 200:
                                         if if_range(identity):
-                                            verify_identity(identity, self._identity(response))
+                                            verify_identity(identity, response_identity(response))
                                         raise _RangeIgnored
                                     verify_range(response.status, response.headers, start, end,
                                                  identity.size)
                                     if if_range(identity):
-                                        verify_identity(identity, self._identity(response))
+                                        verify_identity(identity, response_identity(response))
                                 elif response.status != 200:
                                     raise DownloadError("http_error", f"HTTP {response.status}")
                                 else:
@@ -251,6 +223,8 @@ class HttpEngine:
                                     if not data:
                                         await pool.abort_reservation(segment_id)
                                         raise DownloadError("short_response", "Socket closed mid-range")
+                                    if self._throttle:
+                                        await self._throttle(len(data))
                                     async with gate:
                                         await writer.write(offset, data)
                                         await pool.commit(segment_id, offset, len(data))
@@ -337,33 +311,22 @@ class HttpEngine:
                             request: DownloadRequest, writer: PositionedWriter,
                             pause_event: asyncio.Event, identity: RemoteIdentity) -> None:
         """Non-resumable stream: no range claims and no partial checkpoints."""
-        async with session.get(request.url, headers=self._headers(request),
+        async with session.get(request.url, headers=request_headers(request),
                                proxy=request.proxy) as response:
             if response.status != 200:
                 raise DownloadError("http_error", f"Stream HTTP {response.status}")
             if response.headers.get("Content-Encoding", "identity").lower() != "identity":
                 raise DownloadError("encoded_stream", "Server sent compressed file bytes")
             if if_range(identity):
-                verify_identity(identity, self._identity(response))
+                verify_identity(identity, response_identity(response))
             offset = 0
             async for data in response.content.iter_chunked(request.chunk_size):
                 await pause_event.wait()
                 if request.job_id in self._cancelled:
                     raise asyncio.CancelledError()
+                if self._throttle:
+                    await self._throttle(len(data))
                 await writer.write(offset, data)
                 offset += len(data)
             if identity.size is not None and offset != identity.size:
                 raise DownloadError("size_mismatch", "Stream length changed")
-
-    @staticmethod
-    def _retry_after(value: str | None) -> float | None:
-        if not value:
-            return None
-        try:
-            return max(0.0, float(value))
-        except ValueError:
-            try:
-                date = email.utils.parsedate_to_datetime(value)
-                return max(0.0, (date - datetime.now(timezone.utc)).total_seconds())
-            except (ValueError, TypeError, OverflowError):
-                return None

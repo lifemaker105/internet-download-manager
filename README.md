@@ -14,7 +14,7 @@
 - 🔎 Smart file detection and scoring for links, media, and redirects
 - 🌐 Async bridge API for browser-to-desktop communication
 - 🧩 Chrome extension with page capture, popup controls, and queue actions
-- 🔐 Secure token pairing and encrypted credential handling
+- 🔐 Authenticated local IPC and encrypted credential handling
 - 🗂️ Download categorization and configurable save locations
 - 📊 Transfer telemetry, speed tracking, and health monitoring
 - 🧵 Concurrent download queue management with cancellation support
@@ -30,7 +30,7 @@
 
 ### Requirements
 
-- Python 3.10+
+- Python 3.11+
 - Windows, Linux, or macOS
 - Google Chrome (for extension integration)
 
@@ -68,6 +68,11 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
+Use `python main.py --headless` to run the same queue and authenticated loopback
+API without Qt. Run one mode at a time for a given database. Use Ctrl+C to stop
+the daemon. In the desktop app, closing the window hides it when a tray is
+available. Use **Quit Prism** in the tray menu to shut down.
+
 ### Install the Chrome Extension
 
 1. Open `chrome://extensions`
@@ -75,36 +80,35 @@ python main.py
 3. Click Load unpacked
 4. Select the `extension/` folder
 
-### Pair Extension with Desktop App
-
-1. Start the desktop app first
-2. Open the extension popup
-3. Click Pair / Connect
-4. Confirm connection status shows healthy in the app
+Follow the [native host setup instructions](extension/README.md) to register
+the extension ID with Chrome or Edge.
 
 ## 📖 How It Works
 
 ```mermaid
 flowchart LR
-    A[Browser Tab] --> B[Chrome Extension]
-    B --> C[Bridge API]
-    C --> D[Downloader Engine]
-    D --> E[Saved File]
+    A[Browser tab] --> B[Extension]
+    B --> C[Native host]
+    C --> D[Authenticated loopback API]
+    D --> E[CoreManager]
+    F[Desktop bridge] <--> E
+    E --> G[Transfer adapters]
+    G --> H[Saved file]
 ```
-
-The extension captures candidate download links and sends structured metadata
-to the local bridge API. The desktop app validates, scores, and schedules
-downloads using async workers and chunked network IO.
 
 ## ⚙️ Configuration
 
-- Config file location: `config.json` (project root for local dev)
-- Key settings:
-  - Save path and category routing
-  - Maximum concurrent downloads
-  - Per-download chunk count
-  - Bridge API host/port and pairing token behavior
-  - Retry policy, timeout, and network limits
+Use **Settings** in Prism to change the default folder, simultaneous downloads,
+downloads per host and total direct HTTP(S) speed cap. A limit of zero means
+unlimited speed. Queue limits govern new admissions. The speed cap applies to
+active transfers too. External tools and other protocol adapters set their own rates.
+
+Both modes use `~/.idm/prism.db` unless an existing `data/downloads.db` is
+present in the checkout. Use `--database PATH` to select another file.
+The core backs up a legacy database before upgrading it. Settings live in the
+same database as the download history. The default API listens on
+`127.0.0.1:6801`. Keep that port and the default token location when using
+the browser extension.
 
 ## 🔧 Building from Source
 

@@ -19,11 +19,13 @@ from .host_policy import HostPolicyStore
 from .http_adapter import HttpAdapter
 from .media import MediaAdapter
 from .models import (
-    CoreEvent, DownloadRecord, DownloadSpec, EventType, Mode, ProtocolAdapter, timestamp,
+    AdapterCapabilities, CoreEvent, DownloadRecord, DownloadSpec, EventType, Mode,
+    ProtocolAdapter, timestamp,
 )
 from .queue import DownloadQueue
 from .repository import Repository
 from .scheduler import Scheduler
+from .settings import Settings, SpeedLimit
 from .state import Command, Status, command_target
 from .torrent_adapter import TorrentAdapter
 
@@ -46,9 +48,11 @@ class CoreManager:
         self.repository = Repository(db_path)
         self.hosts = HostPolicyStore(self.repository, host_connections)
         self.queue = DownloadQueue(max_active, per_host, scheduler)
+        self.settings = Settings(max_active=max_active, per_host=per_host)
+        self._speed = SpeedLimit()
         media = media or MediaAdapter()
         self.adapters: dict[Mode, ProtocolAdapter] = {
-            "http": HttpAdapter(self.repository, self.hosts, self._emit),
+            "http": HttpAdapter(self.repository, self.hosts, self._emit, self._speed.wait),
             "ftp": FTPAdapter(), "hls": HLSAdapter(media),
             "torrent": TorrentAdapter(), "media": media,
         }
@@ -59,6 +63,9 @@ class CoreManager:
         self._wake = asyncio.Event()
         self._dispatcher: asyncio.Task | None = None
         self._active: dict[str, tuple[str, asyncio.Task]] = {}
+
+    def capabilities(self) -> dict[Mode, AdapterCapabilities]:
+        return {mode: adapter.capabilities for mode, adapter in self.adapters.items()}
 
     def subscribe(self) -> AsyncIterator[CoreEvent]:
         inbox: asyncio.Queue[CoreEvent | None] = asyncio.Queue()
@@ -89,6 +96,7 @@ class CoreManager:
             if self._dispatcher is not None:
                 return
             await self.repository.open()
+            self._apply_settings(await self.repository.load_settings(self.settings))
             await self.hosts.load()
             await self._recover_publications()
             for job in await self.repository.recover():
@@ -149,6 +157,21 @@ class CoreManager:
 
     async def list(self) -> list[DownloadRecord]:
         return await self.repository.list()
+
+    async def durable_bytes(self) -> dict[str, int]:
+        return await self.repository.durable_bytes()
+
+    def _apply_settings(self, settings: Settings) -> None:
+        self.settings = settings
+        self.queue.max_active = settings.max_active
+        self.queue.per_host = settings.per_host
+        self._speed.configure(settings.speed_kib)
+        self._wake.set()
+
+    async def save_settings(self, settings: Settings) -> None:
+        async with self._control:
+            await self.repository.save_settings(settings)
+            self._apply_settings(settings)
 
     async def command(self, job_id: str, command: Command) -> None:
         async with self._control:

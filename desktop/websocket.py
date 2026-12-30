@@ -1,3 +1,4 @@
-"""Compatibility exports for websocket modules."""
+"""Ordered core events replace the legacy WebSocket feed."""
+from core.models import CoreEvent
 
-from server.websocket import *  # noqa: F403
+__all__ = ["CoreEvent"]

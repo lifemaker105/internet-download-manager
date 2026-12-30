@@ -3,27 +3,12 @@
 Load this directory as an unpacked Manifest V3 extension. The browser launches
 `org.prism.idm` using Native Messaging. The host talks only to the desktop API
 on `127.0.0.1:6801`. The extension has no pairing code, desktop secret or HTTP
-fallback. The legacy desktop entry point does not start this API yet.
+fallback.
 
-## Running the Phase 4 bridge
+## Starting the bridge
 
-Install this checkout into the desktop Python environment to generate the
-`prism-native-host` console launcher. Use its absolute path, including the
-`.exe` suffix on Windows. During development, run the following from the repo
-root in that environment. Keep the process open while using the extension.
-
-```python
-from pathlib import Path
-from aiohttp import web
-from core.manager import CoreManager
-from ipc import PORT
-from ipc.app import create_app
-
-home = Path.home()
-core = CoreManager(home / ".idm" / "prism.db")
-web.run_app(create_app(core, home / "Downloads"), host="127.0.0.1", port=PORT,
-            access_log=None, handler_cancellation=True)
-```
+Run `python main.py` for the desktop or `python main.py --headless` for the
+daemon. Keep the chosen process running while using the extension.
 
 The server creates a per-user secret at `~/.idm/ipc.token`. Both processes must
 run as the same user. The native host only reads this file. Keep it private.
@@ -32,23 +17,15 @@ run as the same user. The native host only reads this file. Keep it private.
 
 1. In Chrome or Edge, enable developer mode on the extensions page, load this
    folder and copy the extension ID. Use only IDs of your installed builds.
-2. Generate a native manifest with the Python helper below. Replace the example
-   ID. Pass both IDs in the list if Chrome and Edge assigned different ones.
-3. Register the manifest for your browser, then use **Settings → Check connection**.
+2. Run the command below from the project root, replacing the example ID.
+   Pass both IDs separated by a space if Chrome and Edge assigned different IDs.
+   On Windows, install the project with `python -m pip install -e .` first to
+   create `prism-native-host.exe`. Use `--native-host-path PATH` for a custom
+   launcher. On Linux a checkout can also generate a local launcher.
+3. Register the printed manifest path for your browser, then use **Settings → Check connection**.
 
-```python
-import json
-import shutil
-from pathlib import Path
-from ipc.native_host import HOST_NAME, manifest
-
-launcher = shutil.which("prism-native-host")
-if not launcher:
-    raise RuntimeError("Activate the environment containing prism-native-host")
-ids = ["abcdefghijklmnopabcdefghijklmnop"]
-target = Path.home() / ".idm" / (HOST_NAME + ".json")
-target.parent.mkdir(parents=True, exist_ok=True)
-target.write_text(json.dumps(manifest(Path(launcher).resolve(), ids), indent=2), encoding="utf-8")
+```bash
+python main.py --install-native-host abcdefghijklmnopabcdefghijklmnop
 ```
 
 On Windows, set the default string value of the appropriate registry key to

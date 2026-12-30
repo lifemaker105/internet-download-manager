@@ -28,7 +28,9 @@ class _Transfer(HttpEngine):
 class HttpAdapter:
     capabilities = AdapterCapabilities(pause=True, resume=True, probe=True, segmented=True)
 
-    def __init__(self, repo: Repository, hosts: HostPolicyStore, emit: Callable):
+    def __init__(self, repo: Repository, hosts: HostPolicyStore, emit: Callable,
+                 throttle: Callable | None = None):
+        self.throttle = throttle
         self.repo = repo
         self.hosts = hosts
         self.emit = emit
@@ -53,7 +55,7 @@ class HttpAdapter:
                 self.emit("error", job.id, code=exc.code, restarting=True)
 
     async def _attempt(self, job: DownloadRecord, headers: dict[str, str]) -> int:
-        engine = _Transfer()
+        engine = _Transfer(throttle=self.throttle)
         snapshots = [s.snapshot() for s in await self.repo.segments(job.id)]
         request = DownloadRequest(
             job.id, job.url, job.part_path, job.staged_path, headers=headers,

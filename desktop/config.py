@@ -1,21 +1,18 @@
-"""Lightweight config loader for public desktop folder structure."""
-
-from __future__ import annotations
-
-import json
+"""Startup options shared by both application modes."""
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, cast
 
-CONFIG_PATH = Path("config.json")
-
-
-def load_config() -> dict[str, Any]:
-    if not CONFIG_PATH.exists():
-        return {}
-    with CONFIG_PATH.open("r", encoding="utf-8") as handle:
-        return cast("dict[str, Any]", json.load(handle))
+from ipc import PORT
 
 
-def save_config(data: dict[str, Any]) -> None:
-    with CONFIG_PATH.open("w", encoding="utf-8") as handle:
-        json.dump(data, handle, indent=2)
+def default_database() -> Path:
+    legacy = Path(__file__).resolve().parents[1] / "data" / "downloads.db"
+    return legacy if legacy.is_file() else Path.home() / ".idm" / "prism.db"
+
+
+@dataclass(frozen=True)
+class RuntimeOptions:
+    database: Path = field(default_factory=default_database)
+    download_dir: Path = field(default_factory=lambda: Path.home() / "Downloads")
+    port: int = PORT
+    token_path: Path | None = None

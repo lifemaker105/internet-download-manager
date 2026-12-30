@@ -1,3 +1,4 @@
-"""Compatibility exports for storage modules."""
+"""Desktop preferences are values. Only CoreManager persists them."""
+from core.settings import Settings
 
-from core.storage import *  # noqa: F403
+__all__ = ["Settings"]
