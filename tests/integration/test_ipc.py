@@ -103,7 +103,7 @@ async def test_add_context_and_sse_completion(server, tmp_path):
     async with origin(case) as url, client.get("/v1/events") as stream:
         assert stream.content_type == "text/event-stream"
         body = {"url": url, "filename": "sample.bin", "priority": 5, "category": "Test",
-                "headers": {"X-Example": "phase4", "User-Agent": "IDM-test"},
+                "headers": {"X-Example": "phase4", "User-Agent": "Spoolix-test"},
                 "cookies": "session=offline", "referer": url + "?page"}
         response = await client.post("/v1/downloads", json=body)
         assert response.status == 201
@@ -118,7 +118,7 @@ async def test_add_context_and_sse_completion(server, tmp_path):
             assert transfer.headers["Cookie"] == body["cookies"]
             assert transfer.headers["Referer"] == body["referer"]
             assert transfer.headers["X-Example"] == "phase4"
-            assert transfer.headers["User-Agent"] == "IDM-test"
+            assert transfer.headers["User-Agent"] == "Spoolix-test"
         response = await client.get("/v1/downloads")
         assert "session=offline" not in await response.text()
         job, = (await response.json())["downloads"]

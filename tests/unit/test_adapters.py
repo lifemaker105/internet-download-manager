@@ -95,3 +95,31 @@ async def test_managed_media_probe_download_and_remux(monkeypatch, tmp_path):
     assert [call[0] for call in calls] == ["managed/yt-dlp", "managed/yt-dlp", "managed/ffmpeg"]
     assert calls[1][-2:] == ("--", job.url)
     assert Path(job.part_path).read_bytes() == b"video"
+
+
+def test_ftp_url_parsing(tmp_path):
+    from core.ftp import FtpDownloader
+
+    worker = FtpDownloader("ftp://user:pass@ftp.example.com:2121/file.zip",
+                           str(tmp_path / "file.zip"), {})
+    assert (worker._host, worker._port, worker._user, worker._password) == (
+        "ftp.example.com", 2121, "user", "pass")
+
+
+async def test_hls_worker_reads_and_assembles_segments_offline(tmp_path, monkeypatch):
+    from core.hls_worker import HLSDownloadWorker, HLSWorkerConfig
+    from testserver.app import serve
+    from testserver.scenarios import Scenario
+
+    case = Scenario(data=b"sample segment")
+
+    async def playlist(self, url):
+        return "#EXTM3U\n#EXTINF:2,\n/file\n#EXTINF:2,\n/file\n#EXT-X-ENDLIST\n"
+
+    monkeypatch.setattr(HLSDownloadWorker, "_fetch_text", playlist)
+    output = tmp_path / "video.ts"
+    async with serve(case) as url:
+        worker = HLSDownloadWorker(HLSWorkerConfig(url, str(output), max_concurrent_segments=2))
+        result = await worker.run()
+    assert result.success and result.downloaded_segments == 2
+    assert output.read_bytes() == case.data * 2

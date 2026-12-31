@@ -14,4 +14,4 @@ labels: question
 - OS:
 - Python version:
 - Chrome version:
-- IDM version:
+- Spoolix version:

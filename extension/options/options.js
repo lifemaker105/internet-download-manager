@@ -64,7 +64,7 @@ function renderFileTags() {
 function readFormIntoState() {
   state.settings.autoCaptureDownloads = Boolean(el.autoCapture?.checked);
   state.settings.minFileSizeKb = Math.max(0, Number(el.minFileSizeKb?.value || 0));
-  state.settings.showInlineIdmButtons = Boolean(el.inlineButtons?.checked);
+  state.settings.showInlineButtons = Boolean(el.inlineButtons?.checked);
   state.settings.videoStreamDetection = Boolean(el.streamDetect?.checked);
   state.settings.showUncertainLinks = Boolean(el.uncertainLinks?.checked);
   state.settings.scorerDebugMode = Boolean(el.scorerDebugMode?.checked);
@@ -77,7 +77,7 @@ function renderStateToForm() {
   updateSwitchElement(el.autoCaptureSwitch, el.autoCapture, state.settings.autoCaptureDownloads);
   if (el.minFileSizeKb) el.minFileSizeKb.value = String(state.settings.minFileSizeKb || 0);
 
-  updateSwitchElement(el.inlineSwitch, el.inlineButtons, state.settings.showInlineIdmButtons !== false);
+  updateSwitchElement(el.inlineSwitch, el.inlineButtons, state.settings.showInlineButtons !== false);
   updateSwitchElement(el.streamSwitch, el.streamDetect, state.settings.videoStreamDetection !== false);
   updateSwitchElement(el.uncertainSwitch, el.uncertainLinks, state.settings.showUncertainLinks === true);
   updateSwitchElement(el.scorerDebugSwitch, el.scorerDebugMode, state.settings.scorerDebugMode === true);
@@ -122,7 +122,7 @@ async function saveAll() {
 
 async function checkConnection() {
   const reply = await chrome.runtime.sendMessage({ type: "pingBridge" });
-  setStatus(reply.ok ? "IDM is connected." : reply.error, !reply.ok);
+  setStatus(reply.ok ? "Spoolix is connected." : reply.error, !reply.ok);
 }
 
 function bindTabNavigation() {
@@ -175,7 +175,7 @@ function bindEvents() {
 
   el.saveAll?.addEventListener("click", () => { saveAll().catch((err) => setStatus(err?.message || "Save failed", true)); });
   document.getElementById("check").addEventListener("click", () =>
-    checkConnection().catch(() => setStatus("IDM is unavailable.", true)));
+    checkConnection().catch(() => setStatus("Spoolix is unavailable.", true)));
 }
 
 bindTabNavigation();

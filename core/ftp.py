@@ -1,5 +1,5 @@
 """
-IDM Core — FTP Support
+Spoolix Core — FTP Support
 ========================
 Handles FTP and FTPS downloading using aioftp.
 
@@ -21,7 +21,7 @@ from typing import Any, Optional, Callable
 
 import aioftp
 
-log = logging.getLogger("idm.core.ftp")
+log = logging.getLogger("spoolix.core.ftp")
 
 
 # ╔══════════════════════════════════════════════════════════════════════════════╗

@@ -48,7 +48,7 @@ async def transfer(base, token, url, case, folder):
 
 
 async def test_headless_cli_auth_transfer_shutdown(tmp_path):
-    database, token = tmp_path / "prism.db", tmp_path / "token"
+    database, token = tmp_path / "spoolix.db", tmp_path / "token"
     # Reject even an accidental Qt import. On Windows deliver the same shutdown
     # callback from stdin since terminate() bypasses Python signal handlers.
     script = """
@@ -72,7 +72,7 @@ sys.exit(main.main())
     case = Scenario()
     try:
         line = await asyncio.wait_for(proc.stdout.readline(), 6)
-        base = line.decode().strip().removeprefix("Prism listening at ")
+        base = line.decode().strip().removeprefix("Spoolix listening at ")
         async with serve(case) as url:
             await transfer(base, token, url, case, tmp_path)
         if sys.platform == "win32":
@@ -118,7 +118,7 @@ async def test_manifest_setup(tmp_path):
         args += ["--native-host-path", sys.executable]
     proc = await asyncio.create_subprocess_exec(sys.executable, "main.py", *args, cwd=ROOT)
     assert await asyncio.wait_for(proc.wait(), 6) == 0
-    data = json.loads((target / "org.prism.idm.json").read_text())
+    data = json.loads((target / "com.spoolix.native_host.json").read_text())
     assert data["allowed_origins"] == ["chrome-extension://" + c * 32 + "/" for c in "ab"]
     assert os.access(data["path"], os.X_OK)
     if os.name != "nt":

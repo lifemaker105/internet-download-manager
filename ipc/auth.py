@@ -12,6 +12,8 @@ from pathlib import Path
 
 from aiohttp import web
 
+from utils.paths import data_path
+
 
 def _dpapi(data: bytes, *, protect: bool) -> bytes:
     # No CRYPTPROTECT_LOCAL_MACHINE. Only the installing Windows user can decrypt.
@@ -43,7 +45,7 @@ def _dpapi(data: bytes, *, protect: bool) -> bytes:
 
 class TokenStore:
     def __init__(self, path: str | Path | None = None):
-        self.path = Path(path) if path is not None else Path.home() / ".idm" / "ipc.token"
+        self.path = Path(path) if path is not None else data_path("ipc.token")
 
     def load(self) -> str:
         if self.path.is_symlink():

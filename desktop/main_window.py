@@ -19,7 +19,7 @@ class MainWindow(QMainWindow):
         self.settings = None
         self.categories = set()
         self.capabilities = {}
-        self.setWindowTitle("Prism  ·  Download manager")
+        self.setWindowTitle("Spoolix · Download manager")
         self.setWindowIcon(icon("arrow"))
         self.setStyleSheet(STYLE)
         self.resize(1100, 650)
@@ -80,7 +80,7 @@ class MainWindow(QMainWindow):
         brand.setPixmap(self.windowIcon().pixmap(34, 34))
         title.addWidget(brand)
         title.addSpacing(3)
-        title.addWidget(QLabel("Prism", objectName="brand"), 1)
+        title.addWidget(QLabel("Spoolix", objectName="brand"), 1)
         layout.addLayout(title)
         layout.addSpacing(20)
         layout.addWidget(QLabel("  LIBRARY", objectName="section"))

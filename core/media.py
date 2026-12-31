@@ -18,6 +18,8 @@ class MediaAdapter:
     capabilities = AdapterCapabilities(probe=True)
 
     def __init__(self, yt_dlp: str | None = None, ffmpeg: str = "ffmpeg"):
+        if yt_dlp is None and getattr(sys, "frozen", False):
+            yt_dlp = "yt-dlp"  # sys.executable is the packaged desktop launcher.
         self.yt_dlp = [yt_dlp] if yt_dlp else [sys.executable, "-m", "yt_dlp"]
         self.ffmpeg = ffmpeg
 

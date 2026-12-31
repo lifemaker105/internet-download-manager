@@ -30,3 +30,10 @@ desktop.ini
 *.exe
 *.msi
 *.spec
+
+!scripts/spoolix.spec
+*.db-wal
+*.db-shm
+*.db.*.bak
+test-reports/
+.pytest_cache/

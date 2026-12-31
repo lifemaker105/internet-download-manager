@@ -1,9 +1,9 @@
 $ErrorActionPreference = "Stop"
-
-if (-not (Test-Path ".venv\Scripts\python.exe")) {
-    py -m venv .venv
+$env:QT_QPA_PLATFORM = "offscreen"
+Push-Location (Split-Path -Parent $PSScriptRoot)
+try {
+    python -m pytest -q
+    if ($LASTEXITCODE -ne 0) { throw "Spoolix test suite failed" }
+} finally {
+    Pop-Location
 }
-
-& ".\.venv\Scripts\python.exe" -m pip install --upgrade pip
-& ".\.venv\Scripts\python.exe" -m pip install -r requirements.txt
-& ".\.venv\Scripts\python.exe" -m pytest tests/ -v

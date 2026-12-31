@@ -1,45 +1,31 @@
-# Architecture
+# Spoolix architecture
 
-This document explains the high-level system architecture for IDM.
+Both application modes enter the same runtime. The local API claims its loopback
+port before starting recovery. The desktop runs asyncio on a dedicated thread
+and delivers ordered event batches to Qt at up to 15 Hz. The headless process
+uses the same queue without importing Qt.
 
-## Components
+## Data flow
 
-- Desktop App (Qt/Python): user interface, queue management, and download lifecycle
-- Bridge API (FastAPI/WebSocket): secure local communication endpoint for extension events
-- Downloader Engine: multi-chunk transfer workers, retry logic, and speed telemetry
-- Storage Layer: metadata persistence, queue state, and transfer history
-- Chrome Extension: candidate link detection, scoring, and user-triggered handoff
+1. The desktop submits a download specification through its bridge. A browser
+   request travels through Native Messaging and the authenticated HTTP API.
+2. CoreManager stores the request and admits queued downloads by priority, time
+   window, host policy and available slots.
+3. Protocol adapters execute each download. The HTTP engine writes independent
+   ranges into one partial file. After a flush and fsync, the core commits a
+   complete segment map in SQLite.
+4. The core verifies the staged bytes, closes file handles and publishes the
+   result. The desktop and authenticated event stream receive progress and
+   lifecycle changes.
 
-## Data Flow
+## Recovery
 
-1. User browses pages in Chrome.
-2. Extension inspects links/media and assigns confidence scores.
-3. Extension sends selected payload to local Bridge API.
-4. Desktop app validates payload and enqueues downloads.
-5. Downloader runs chunked transfers and writes output atomically.
-6. UI updates progress, speed, and state through async events.
+Interrupted transfers return to the queue. Resume requires a matching remote
+identity. A changed resource invalidates stale segments. Expired links can be
+replaced through **Refresh URL**. Explicitly paused downloads stay paused.
 
-## Desktop Internals
-
-- Core domain modules handle network IO, assembly, and protocol-specific behavior.
-- UI modules focus on dialogs, tray behavior, and visual feedback.
-- Server modules expose local HTTP/WebSocket endpoints for extension integration.
-- Utility modules include categorization, credentials, clipboard monitoring, and scheduling.
-
-## Fault Tolerance
-
-- Per-download retry with bounded backoff
-- Health checks for local bridge state
-- Safe resume where supported
-- Guardrails around file naming and destination paths
-
-## Extension Integration Model
-
-- Pairing token authorizes extension-to-desktop actions
-- Local-only API prevents remote network exposure by default
-- Queue actions (start, pause, cancel) are relayed through typed bridge commands
-
-## Packaging
-
-- Windows build uses PowerShell packaging script
-- Linux build uses shell script with optional binary packaging pipeline
+A checkout's existing `data/downloads.db` has priority. Otherwise the default
+is `~/.spoolix/spoolix.db`, falling back to `~/.idm/prism.db` when only that
+history exists. The earlier settings key remains readable. Before upgrading
+a v1 database, Spoolix takes a timestamped SQLite backup including committed
+WAL pages. Use `--database` to disambiguate multiple histories.

@@ -50,6 +50,7 @@ def test_ordered_deltas_and_durable_history(app):
 def test_offscreen_window_and_forms(app, tmp_path):
     bridge = DesktopBridge(RuntimeOptions())
     window = MainWindow(bridge, tray=False)
+    assert window.windowTitle() == "Spoolix · Download manager"
     window.show()
     bridge.preferences.emit(Settings(str(tmp_path)))
     bridge.ready.emit("local")
@@ -91,6 +92,7 @@ async def test_live_bridge_ordered_commands_and_shutdown(app, tmp_path, monkeypa
     options = RuntimeOptions(tmp_path / "db", tmp_path, 0, tmp_path / "token")
     bridge = DesktopBridge(options)
     window = MainWindow(bridge, tray=False)
+    assert window.windowTitle() == "Spoolix · Download manager"
     errors, stopped, events = [], [], []
     bridge.error.connect(errors.append)
     bridge.fatal.connect(errors.append)
@@ -159,9 +161,36 @@ def test_tray_status_and_window_toggle(app, monkeypatch):
     bridge.snapshot.emit([DownloadRecord("id", "url", "file", "part", "", "",
                                         status="downloading")], {})
     assert "1 active" in window.tray.toolTip()
+    assert window.tray.toolTip().startswith("Spoolix")
     window.close()
     assert not window.isVisible()
     window.tray.toggle()
     assert window.isVisible()
     window.tray.hide()
     window.close()
+
+
+def test_spin_controls_render_and_step_offscreen(app, tmp_path):
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtTest import QTest
+
+    add = AddDownloadDialog(tmp_path)
+    settings = SettingsDialog(Settings(str(tmp_path)))
+    for dialog, boxes in [(add, [add.priority]),
+                          (settings, [settings.active, settings.per_host, settings.speed])]:
+        dialog.show()
+        app.processEvents()
+        assert dialog.grab().save(str(tmp_path / (dialog.windowTitle() + ".png")))
+        for box in boxes:
+            before = box.value()
+            for button, symbol, expected in [(box.plus, "+", before + 1), (box.minus, "−", before)]:
+                assert button.isVisible() and button.text() == symbol
+                # Inspect the interior, excluding borders. Blank styled buttons have no ink.
+                image = button.grab().toImage()
+                ink = [image.pixelColor(x, y).lightness()
+                       for x in range(image.width() // 4, 3 * image.width() // 4)
+                       for y in range(image.height() // 4, 3 * image.height() // 4)]
+                assert max(ink) - min(ink) > 50
+                QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+                assert box.value() == expected
+        dialog.close()

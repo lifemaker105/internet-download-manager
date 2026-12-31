@@ -226,13 +226,15 @@ class Repository:
 
     async def load_settings(self, defaults: Settings) -> Settings:
         async with self._connection() as db:
-            rows = await db.execute_fetchall("SELECT value FROM settings WHERE key='prism.v2'")
+            rows = await db.execute_fetchall("""
+                SELECT value FROM settings WHERE key IN ('spoolix.v2', 'prism.v2')
+                ORDER BY key='spoolix.v2' DESC LIMIT 1""")
         return Settings(**json.loads(rows[0][0])) if rows else defaults
 
     async def save_settings(self, settings: Settings) -> None:
         async with self._connection(write=True) as db:
             await db.execute("""
-                INSERT INTO settings(key,value) VALUES('prism.v2',?)
+                INSERT INTO settings(key,value) VALUES('spoolix.v2',?)
                 ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
                 (json.dumps(asdict(settings)),))
 

@@ -45,7 +45,7 @@ def test_windows_store_uses_protection_both_ways(tmp_path, monkeypatch):
 
 
 def test_manifest_limits_callers(tmp_path):
-    path = tmp_path / "prism-native-host.exe"
+    path = tmp_path / "spoolix-native-host.exe"
     ids = ["a" * 32, "p" * 32]
     data = json.loads(json.dumps(native_host.manifest(path, ids)))
     assert data["allowed_origins"] == [f"chrome-extension://{key}/" for key in ids]

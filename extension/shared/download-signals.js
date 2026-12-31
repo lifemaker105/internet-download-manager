@@ -104,7 +104,7 @@ class DownloadSignals {
     signals.push({ points, description, total: runningTotalRef.value });
     if (this.debug) {
       const signed = points >= 0 ? `+${points}` : `${points}`;
-      console.debug(`[IDM Scorer] Signal: ${signed} ${description}, total: ${runningTotalRef.value}`);
+      console.debug(`[Spoolix Scorer] Signal: ${signed} ${description}, total: ${runningTotalRef.value}`);
     }
   }
 

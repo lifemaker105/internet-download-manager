@@ -1,38 +1,21 @@
-# Security
+# Spoolix security
 
-This project is designed for local desktop usage with browser extension integration.
+The local API binds to IPv4 loopback. It validates the Host and Origin headers.
+Only the readiness endpoint is public. All download routes and the event stream
+require a per-install Bearer token. Keep the token private. Windows protects it
+with user-scoped DPAPI. POSIX installations use a user-only file.
 
-## Security Model
+The Native Messaging manifest allows only the extension IDs supplied at setup.
+The host reads the token locally. The extension does not need it. Grant cookie
+access only to trusted origins and review the
+[extension's capture rules](../extension/README.md#capture-and-privacy).
 
-- Trust boundary: browser extension and desktop app communicate over a local bridge.
-- Default deployment is localhost-only.
-- Pairing token is required for privileged extension actions.
+Persisted request headers are encrypted with Fernet. An existing key or token
+in the previous per-user data directory remains in use. Install the optional
+`.[keyring]` extra if your installation relies on an OS keyring. The local
+fallback key is stored under the user's credentials directory. A process running
+as that user can read local secrets. Protect the database and backups too,
+because download URLs may contain signed parameters.
 
-## Credential and Token Handling
-
-- Sensitive values are encrypted before persistence.
-- OS keyring integration is used where available.
-- Tokens are rotated/revoked during re-pairing workflows.
-
-## Filesystem Safety
-
-- Save path boundary enforcement prevents path traversal.
-- Unsafe or malformed filenames are normalized/sanitized.
-- Temporary chunks are assembled safely before finalization.
-
-## API and Bridge Protections
-
-- Rate limiting protects local bridge endpoints.
-- Input schema validation rejects malformed payloads.
-- Health monitoring detects stalled bridge state.
-
-## Dependency and Supply Chain Practices
-
-- Pin or constrain dependency versions.
-- Run CI checks for lint, type analysis, and tests on each PR.
-- Prefer trusted package sources and review changelogs before upgrades.
-
-## Disclosure Policy
-
-If you discover a security issue, please do not open a public issue.
-Report responsibly via private maintainer contact and include reproducible details.
+Report security issues privately to the maintainers. Redact URLs, cookies,
+tokens and other secrets from logs and screenshots.

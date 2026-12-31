@@ -12,12 +12,12 @@ def install_native_host(ids: list[str], directory: Path, launcher: Path | None =
     directory = directory.expanduser().resolve()
     windows = sys.platform == "win32"
     executable = Path(sys.executable)
-    installed = executable.with_name("prism-native-host.exe" if windows else "prism-native-host")
+    installed = executable.with_name("spoolix-native-host.exe" if windows else "spoolix-native-host")
     if launcher is None and installed.is_file():
         launcher = installed
     if launcher is None and windows:
-        raise ValueError("Install prism-native-host.exe or specify --native-host-path")
-    target = launcher.resolve() if launcher else directory / "prism-native-host"
+        raise ValueError("Install spoolix-native-host.exe or specify --native-host-path")
+    target = launcher.resolve() if launcher else directory / "spoolix-native-host"
     data = manifest(target, ids)
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     if launcher is None:

@@ -1,1 +1,1 @@
-"""IDM Test Suite — pytest unit and integration tests for the core engine."""
+"""Spoolix offline test suite."""

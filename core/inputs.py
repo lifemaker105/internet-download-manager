@@ -1,6 +1,7 @@
 """Common download input validation for desktop and IPC callers."""
 import re
 from pathlib import Path, PureWindowsPath
+import ntpath
 from urllib.parse import unquote, urlsplit
 
 _HEADER = re.compile(r"[!#$%&'*+.^_\x60|~0-9A-Za-z-]+")
@@ -35,11 +36,16 @@ def http_url(value) -> str:
     return url
 
 
+def _is_reserved(name: str) -> bool:
+    check = getattr(ntpath, "isreserved", None)
+    return bool(check(name)) if check else PureWindowsPath(name).is_reserved()
+
+
 def destination(folder: Path, data: dict, url: str) -> Path:
     default = unquote(urlsplit(url).path.rsplit("/", 1)[-1]) or "download"
     name = text_value(data.get("filename", default), 220)
     if (re.search(r'[<>:"/\\|?*]', name) or name.endswith((" ", "."))
-            or PureWindowsPath(name).is_reserved() or len(name.encode()) > 240):
+            or _is_reserved(name) or len(name.encode()) > 240):
         raise InvalidBody("Expected a single safe filename")
     return folder / name
 

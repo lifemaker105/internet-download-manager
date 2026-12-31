@@ -10,15 +10,15 @@ class Tray(QSystemTrayIcon):
         self.summary = self.menu.addAction("Starting…")
         self.summary.setEnabled(False)
         self.menu.addSeparator()
-        self.menu.addAction("Show / hide Prism", self.toggle)
-        self.menu.addAction("Quit Prism", QApplication.quit)
+        self.menu.addAction("Show / hide Spoolix", self.toggle)
+        self.menu.addAction("Quit Spoolix", QApplication.quit)
         self.setContextMenu(self.menu)
         self.activated.connect(self.activate)
         self.show()
 
     def status(self, text):
         self.summary.setText(text)
-        self.setToolTip("Prism · " + text)
+        self.setToolTip("Spoolix · " + text)
 
     def activate(self, reason):
         if reason == self.ActivationReason.Trigger:

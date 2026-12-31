@@ -1,10 +1,10 @@
 // Shared by the worker, options page and isolated content scripts.
-const IDM_DEFAULTS = {
+const SPOOLIX_DEFAULTS = {
   autoCaptureDownloads: true,
   fileTypes: ["zip", "rar", "7z", "tar", "gz", "exe", "msi", "pdf", "mp4", "mp3",
               "mkv", "avi", "webm", "m3u8", "mpd"],
   minFileSizeKb: 0,
-  showInlineIdmButtons: true,
+  showInlineButtons: true,
   videoStreamDetection: true,
   defaultSaveCategory: "Auto",
   downloadScoreThreshold: 60,
@@ -14,8 +14,11 @@ const IDM_DEFAULTS = {
 
 async function readSettings() {
   const { settings } = await chrome.storage.sync.get("settings");
+  if (settings && settings.showInlineButtons === undefined) {
+    settings.showInlineButtons = settings.showInlineIdmButtons;
+  }
   // Don't copy legacy bridge credentials or endpoint settings.
-  return Object.fromEntries(Object.entries(IDM_DEFAULTS).map(([key, fallback]) =>
+  return Object.fromEntries(Object.entries(SPOOLIX_DEFAULTS).map(([key, fallback]) =>
     [key, settings?.[key] ?? fallback]));
 }
 

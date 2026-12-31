@@ -1,13 +1,16 @@
 """Startup options shared by both application modes."""
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from ipc import PORT
+from utils.paths import database_path
 
 
 def default_database() -> Path:
-    legacy = Path(__file__).resolve().parents[1] / "data" / "downloads.db"
-    return legacy if legacy.is_file() else Path.home() / ".idm" / "prism.db"
+    root = (Path(sys.executable).parent if getattr(sys, "frozen", False)
+            else Path(__file__).resolve().parents[1])
+    return database_path(root)
 
 
 @dataclass(frozen=True)

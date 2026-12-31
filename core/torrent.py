@@ -1,5 +1,5 @@
 """
-IDM Core — BitTorrent Support
+Spoolix Core — BitTorrent Support
 ==============================
 Handles BitTorrent downloading via libtorrent (rasterbar).
 
@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 from typing import Any, Optional, Callable
 
-log = logging.getLogger("idm.core.torrent")
+log = logging.getLogger("spoolix.core.torrent")
 
 try:
     import libtorrent as lt
@@ -56,7 +56,7 @@ class TorrentManager:
             raise RuntimeError("BitTorrent support is unavailable: libtorrent is not installed")
 
         settings = {
-            "user_agent": "Internet Download Manager/1.0",
+            "user_agent": "Spoolix/2.0",
             "listen_interfaces": "0.0.0.0:6881, [::]:6881",
             "alert_mask": (
                 lt.alert.category_t.status_notification |

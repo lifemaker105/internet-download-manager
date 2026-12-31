@@ -1,18 +1,18 @@
 import sqlite3
 from contextlib import closing
+from pathlib import Path
 
 import pytest
 
 from core.models import DownloadSpec
 from core.repository import Repository
-from core.storage import _SCHEMA_V1
 from engine import RemoteIdentity, SegmentSnapshot
 
 
 def legacy_database(path):
     db = sqlite3.connect(path, isolation_level=None)
     db.execute("PRAGMA journal_mode=WAL")
-    db.executescript(_SCHEMA_V1)
+    db.executescript(Path(__file__).with_name("schema_v1.sql").read_text(encoding="utf-8"))
     db.execute("INSERT INTO schema_info VALUES('version','1')")
     db.executemany("""
         INSERT INTO downloads(id,url,filename,save_path,file_size,date_added,status,priority,

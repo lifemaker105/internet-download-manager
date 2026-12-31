@@ -1,62 +1,29 @@
-# IDM v2.0 — credentials.py — audited 2026-03-28
-"""
-IDM Utilities — Secure Credential Storage
-===========================================
-Platform-aware credential management using OS keyring or encrypted fallback.
-
-Features:
-    • OS keyring integration (Windows Credential Manager, macOS Keychain, Linux Secret Service)
-    • Encrypted fallback storage in ~/.idm/credentials
-    • Simple API: store/retrieve auth tokens securely
-    • Automatic cleanup and key rotation helpers
-
-Usage::
-
-    from utils.credentials import CredentialStore
-    
-    store = CredentialStore()
-    store.store("api_token", "secret_value")
-    token = store.retrieve("api_token")
-    store.delete("api_token")
-"""
-
-import os
+"""Protect persisted request headers with the installation's Fernet key."""
 import logging
-from pathlib import Path
+import os
 from typing import Optional
-import json
-from cryptography.fernet import Fernet, InvalidToken
 
-log = logging.getLogger("idm.utils.credentials")
+from cryptography.fernet import Fernet
 
-# Try to import keyring
+from .paths import data_path
+
+log = logging.getLogger(__name__)
+
 try:
     import keyring
-    from keyring.errors import keyring_errors
-    HAS_KEYRING = True
 except ImportError:
-    HAS_KEYRING = False
-    log.warning(
-        "keyring library not installed. Credentials will use encrypted local storage. "
-        "Install keyring for OS-level credential storage: pip install keyring"
-    )
+    keyring = None
+
+HAS_KEYRING = keyring is not None
 
 
 class CredentialStore:
-    """
-    Secure credential storage with OS keyring fallback.
-    
-    Tries to use OS keyring first (Credential Manager on Windows, Keychain on macOS,
-    Secret Service on Linux). Falls back to encrypted local file storage if keyring
-    is unavailable.
-    """
-    
+    # Keep the existing OS key alias so historical header blobs remain readable.
     SERVICE_NAME = "IDM-InternetDownloadManager"
     LOCAL_KEY_ALIAS = "__local_fernet_key__"
-    CREDENTIALS_DIR = Path.home() / ".idm" / "credentials"
-    CREDS_FILE = CREDENTIALS_DIR / "secrets.json"
+    CREDENTIALS_DIR = data_path("credentials")
     KEY_FILE = CREDENTIALS_DIR / "fernet.key"
-    
+
     def __init__(self, prefer_keyring: bool = True):
         """
         Args:
@@ -64,7 +31,7 @@ class CredentialStore:
         """
         self.prefer_keyring = prefer_keyring and HAS_KEYRING
         self._keyring_available = False
-        
+
         if self.prefer_keyring:
             try:
                 # Test keyring availability
@@ -74,7 +41,7 @@ class CredentialStore:
             except Exception as e:
                 log.debug("Keyring unavailable, using encrypted local storage: %s", e)
                 self._keyring_available = False
-        
+
         # Ensure local storage directory exists
         self.CREDENTIALS_DIR.mkdir(parents=True, exist_ok=True)
         # Restrict permissions to owner only
@@ -82,201 +49,6 @@ class CredentialStore:
             os.chmod(self.CREDENTIALS_DIR, 0o700)
         except Exception:
             pass
-    
-    def store(self, key: str, value: str) -> bool:
-        """
-        Store a credential securely.
-        
-        Args:
-            key: Credential identifier (e.g., "api_token", "proxy_password")
-            value: Secret value to store
-        
-        Returns:
-            True if stored successfully, False otherwise.
-        """
-        if not key or not value:
-            return False
-        
-        try:
-            if self._keyring_available:
-                try:
-                    keyring.set_password(self.SERVICE_NAME, key, value)
-                    log.debug("Stored credential '%s' in OS keyring", key)
-                    return True
-                except Exception as e:
-                    log.warning("Failed to store in keyring, using local storage: %s", e)
-            
-            # Fallback: encrypted local storage
-            return self._store_local(key, value)
-        
-        except Exception as e:
-            log.error("Failed to store credential '%s': %s", key, e)
-            return False
-    
-    def retrieve(self, key: str) -> Optional[str]:
-        """
-        Retrieve a stored credential.
-        
-        Args:
-            key: Credential identifier
-        
-        Returns:
-            The stored secret value, or None if not found/failed to retrieve.
-        """
-        if not key:
-            return None
-        
-        try:
-            if self._keyring_available:
-                try:
-                    value = keyring.get_password(self.SERVICE_NAME, key)
-                    if value:
-                        log.debug("Retrieved credential '%s' from OS keyring", key)
-                        return value
-                except Exception as e:
-                    log.debug("Failed to retrieve from keyring: %s", e)
-            
-            # Fallback: try local storage
-            return self._retrieve_local(key)
-        
-        except Exception as e:
-            log.error("Failed to retrieve credential '%s': %s", key, e)
-            return None
-    
-    def delete(self, key: str) -> bool:
-        """
-        Delete a stored credential.
-        
-        Args:
-            key: Credential identifier
-        
-        Returns:
-            True if deleted successfully, False otherwise.
-        """
-        if not key:
-            return False
-        
-        try:
-            if self._keyring_available:
-                try:
-                    keyring.delete_password(self.SERVICE_NAME, key)
-                    log.debug("Deleted credential '%s' from OS keyring", key)
-                    return True
-                except keyring_errors.PasswordDeleteError:
-                    # Key doesn't exist in keyring, try local
-                    pass
-                except Exception as e:
-                    log.warning("Failed to delete from keyring: %s", e)
-            
-            # Fallback: try local storage
-            return self._delete_local(key)
-        
-        except Exception as e:
-            log.error("Failed to delete credential '%s': %s", key, e)
-            return False
-    
-    def _store_local(self, key: str, value: str) -> bool:
-        """Store credential in local Fernet-encrypted file."""
-        try:
-            data = {}
-            if self.CREDS_FILE.exists():
-                try:
-                    with open(self.CREDS_FILE, 'r') as f:
-                        data = json.load(f)
-                except Exception:
-                    pass
-
-            fernet = self._get_fernet()
-            if fernet is None:
-                log.error("Local credential encryption key unavailable")
-                return False
-
-            token = fernet.encrypt(value.encode("utf-8")).decode("ascii")
-            data[key] = {
-                "v": 1,
-                "alg": "fernet",
-                # Fernet payload includes IV/nonce + ciphertext + auth tag.
-                "ciphertext": token,
-            }
-            
-            with open(self.CREDS_FILE, 'w') as f:
-                json.dump(data, f)
-            
-            # Restrict file permissions
-            try:
-                os.chmod(self.CREDS_FILE, 0o600)
-            except Exception:
-                pass
-            
-            log.debug("Stored credential '%s' in local encrypted storage", key)
-            return True
-        
-        except Exception as e:
-            log.error("Failed to store credential locally: %s", e)
-            return False
-    
-    def _retrieve_local(self, key: str) -> Optional[str]:
-        """Retrieve credential from local Fernet-encrypted storage."""
-        try:
-            if not self.CREDS_FILE.exists():
-                return None
-            
-            with open(self.CREDS_FILE, 'r') as f:
-                data = json.load(f)
-            
-            if key not in data:
-                return None
-
-            entry = data[key]
-            if isinstance(entry, str):
-                # Legacy reversible format is intentionally no longer supported.
-                log.warning("Legacy credential format detected for '%s'; ignoring insecure value", key)
-                return None
-
-            ciphertext = str(entry.get("ciphertext", "")).strip() if isinstance(entry, dict) else ""
-            if not ciphertext:
-                return None
-
-            fernet = self._get_fernet()
-            if fernet is None:
-                return None
-
-            decoded = fernet.decrypt(ciphertext.encode("ascii")).decode("utf-8")
-            
-            log.debug("Retrieved credential '%s' from local storage", key)
-            return decoded
-
-        except InvalidToken:
-            log.error("Credential '%s' failed authentication/decryption", key)
-            return None
-        
-        except Exception as e:
-            log.error("Failed to retrieve credential from local storage: %s", e)
-            return None
-    
-    def _delete_local(self, key: str) -> bool:
-        """Delete credential from local encrypted storage."""
-        try:
-            if not self.CREDS_FILE.exists():
-                return False
-            
-            with open(self.CREDS_FILE, 'r') as f:
-                data = json.load(f)
-            
-            if key not in data:
-                return False
-            
-            del data[key]
-            
-            with open(self.CREDS_FILE, 'w') as f:
-                json.dump(data, f)
-            
-            log.debug("Deleted credential '%s' from local storage", key)
-            return True
-        
-        except Exception as e:
-            log.error("Failed to delete credential from local storage: %s", e)
-            return False
 
     def _get_fernet(self) -> Optional[Fernet]:
         """Get Fernet instance backed by keyring or local key file."""
@@ -324,11 +96,9 @@ class CredentialStore:
                     log.warning("Failed persisting local crypto key to keyring: %s", exc)
 
             if not stored_in_keyring:
-                self.KEY_FILE.write_bytes(key)
-                try:
-                    os.chmod(self.KEY_FILE, 0o600)
-                except Exception:
-                    pass
+                fd = os.open(self.KEY_FILE, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                with os.fdopen(fd, "wb") as stream:
+                    stream.write(key)
 
             return key
         except Exception as exc:

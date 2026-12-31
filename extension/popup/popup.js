@@ -9,7 +9,7 @@ function bind(id, action) {
     try {
       await action();
     } catch {
-      feedback("IDM is unavailable. Check the desktop connection.");
+      feedback("Spoolix is unavailable. Check the desktop connection.");
     } finally {
       button.disabled = false;
     }
@@ -61,7 +61,7 @@ async function refresh() {
   try {
     const response = await msg("queueGet");
     el("statusDot").className = response.ok ? "dot good" : "dot bad";
-    el("statusText").textContent = response.ok ? "Connected" : "IDM offline";
+    el("statusText").textContent = response.ok ? "Connected" : "Spoolix offline";
     active = (response.data?.downloads || []).filter(
       job => !["completed", "cancelled"].includes(job.status));
     const list = el("activeList");

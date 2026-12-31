@@ -25,7 +25,7 @@ const chrome = {
     id: "test", getURL: path => "chrome-extension://test/" + path,
     onInstalled: event, onMessage: event,
     async sendNativeMessage(host, message) {
-      assert.equal(host, "org.prism.idm");
+      assert.equal(host, "com.spoolix.native_host");
       calls.push(message.action);
       reply = message;
       if (!online) throw Error("Host absent");

@@ -1,8 +1,8 @@
 importScripts("../shared/rule_engine.js");
 
-const NATIVE_HOST = "org.prism.idm";
-const FALLBACK = "IDM native host unavailable. Check the desktop installation.";
-const MENU = "prism-download";
+const NATIVE_HOST = "com.spoolix.native_host";
+const FALLBACK = "Spoolix native host unavailable. Check the desktop installation.";
+const MENU = "spoolix-download";
 const PAUSE_MS = 5 * 60 * 1000;
 
 async function native(action, payload = {}) {
@@ -17,7 +17,7 @@ async function native(action, payload = {}) {
 
 async function report(result) {
   await chrome.action.setBadgeText({ text: result.ok ? "" : "!" });
-  await chrome.action.setTitle({ title: result.ok ? "IDM Bridge" : result.error });
+  await chrome.action.setTitle({ title: result.ok ? "Spoolix Bridge" : result.error });
 }
 
 async function cookieHeader(target, page) {
@@ -50,11 +50,11 @@ async function capture(raw, pageURL, filename, settings, explicit = true) {
       const cookies = await cookieHeader(target, page);
       if (cookies) payload.cookies = cookies;
     } catch {
-      return { ok: false, error: "Cookie permission unavailable. Check IDM settings." };
+      return { ok: false, error: "Cookie permission unavailable. Check Spoolix settings." };
     }
   }
   const result = await native("add_download", payload);
-  if (result.ok && !result.data.id) return { ok: false, error: "IDM did not confirm the download." };
+  if (result.ok && !result.data.id) return { ok: false, error: "Spoolix did not confirm the download." };
   return result;
 }
 
@@ -92,7 +92,7 @@ chrome.downloads.onCreated.addListener((item) => {
 chrome.runtime.onInstalled.addListener(async () => {
   await chrome.contextMenus.removeAll();
   chrome.contextMenus.create({
-    id: MENU, title: "Download with IDM", contexts: ["link", "audio", "video", "image"],
+    id: MENU, title: "Download with Spoolix", contexts: ["link", "audio", "video", "image"],
     targetUrlPatterns: ["http://*/*", "https://*/*"],
   });
   await chrome.storage.local.remove("bridgeAuth");
@@ -161,6 +161,6 @@ async function handle(message, sender) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
-  handle(message, sender).then(respond, () => respond({ ok: false, error: "IDM cannot access this page." }));
+  handle(message, sender).then(respond, () => respond({ ok: false, error: "Spoolix cannot access this page." }));
   return true;
 });

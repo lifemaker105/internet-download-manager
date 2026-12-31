@@ -31,7 +31,7 @@ class DesktopBridge(QObject):
     def __init__(self, options: RuntimeOptions):
         super().__init__()
         self.options = options
-        self._thread = threading.Thread(target=self._run, name="prism-core")
+        self._thread = threading.Thread(target=self._run, name="spoolix-core")
         self._lock = threading.Lock()
         self._loop = None
         self._closing = False

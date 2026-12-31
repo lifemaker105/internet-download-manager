@@ -1,4 +1,4 @@
-# Contributing to IDM
+# Contributing to Spoolix
 
 ## Ways to Contribute
 - Report bugs

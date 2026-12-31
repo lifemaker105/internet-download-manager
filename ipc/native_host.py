@@ -13,7 +13,7 @@ from typing import BinaryIO
 from . import PORT
 from .auth import TokenStore
 
-HOST_NAME = "org.prism.idm"
+HOST_NAME = "com.spoolix.native_host"
 MAX_FRAME = 1024 * 1024
 _LENGTH = struct.Struct("<I")
 
@@ -25,7 +25,7 @@ def manifest(executable: str | Path, extension_ids: list[str]) -> dict:
     if any(not re.fullmatch("[a-p]{32}", item) for item in extension_ids):
         raise ValueError("Invalid Chrome/Edge extension ID")
     return {
-        "name": HOST_NAME, "description": "Prism IDM desktop bridge",
+        "name": HOST_NAME, "description": "Spoolix desktop bridge",
         "path": str(executable), "type": "stdio",
         "allowed_origins": [f"chrome-extension://{item}/" for item in extension_ids],
     }
@@ -95,7 +95,7 @@ def forward(message: dict, *, port: int = PORT, token_path: str | Path | None = 
     try:
         token = TokenStore(token_path).load()
     except (OSError, ValueError):
-        return {"ok": False, "error": "Start IDM to initialize desktop authentication"}
+        return {"ok": False, "error": "Start Spoolix to initialize desktop authentication"}
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
     try:
         headers = {"Content-Type": "application/json"}
@@ -115,7 +115,7 @@ def forward(message: dict, *, port: int = PORT, token_path: str | Path | None = 
             raise ValueError("Invalid desktop response")
         return {"ok": True, "data": result}
     except (OSError, http.client.HTTPException, ValueError, RecursionError):
-        return {"ok": False, "error": "IDM not running or unavailable"}
+        return {"ok": False, "error": "Spoolix not running or unavailable"}
     finally:
         connection.close()
 

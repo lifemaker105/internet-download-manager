@@ -1,7 +1,7 @@
 (() => {
   const scorer = new DownloadScorer();
   const buttons = new Map();
-  let settings = IDM_DEFAULTS;
+  let settings = SPOOLIX_DEFAULTS;
   let scheduled = false;
 
   function candidate(anchor) {
@@ -31,8 +31,8 @@
   function decorate(anchor, item) {
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = "+ IDM";
-    button.title = settings.scorerDebugMode ? "Download score " + item.score : "Download with IDM";
+    button.textContent = "+ Spoolix";
+    button.title = settings.scorerDebugMode ? "Download score " + item.score : "Download with Spoolix";
     button.style.cssText = "margin-left:6px;border:0;border-radius:12px;padding:3px 8px;" +
       "color:white;background:#116b50;cursor:pointer;font:600 12px system-ui";
     button.addEventListener("click", async event => {
@@ -45,14 +45,14 @@
       button.textContent = "Sending…";
       try {
         const result = await chrome.runtime.sendMessage({ type: "addDownload", ...current });
-        button.textContent = result.ok ? "✓ IDM" : "IDM unavailable";
-        button.title = result.ok ? "Added to IDM" : result.error;
+        button.textContent = result.ok ? "✓ Spoolix" : "Spoolix unavailable";
+        button.title = result.ok ? "Added to Spoolix" : result.error;
       } catch {
-        button.textContent = "IDM unavailable";
+        button.textContent = "Spoolix unavailable";
         button.title = "Reload this page after enabling the extension.";
       } finally {
         setTimeout(() => {
-          button.textContent = "+ IDM";
+          button.textContent = "+ Spoolix";
           button.disabled = false;
         }, 2500);
       }
@@ -69,7 +69,7 @@
         buttons.delete(anchor);
       }
     }
-    if (!settings.showInlineIdmButtons) return;
+    if (!settings.showInlineButtons) return;
     for (const anchor of document.querySelectorAll("a[href]")) {
       if (buttons.size >= 50) break;
       if (buttons.has(anchor)) continue;
@@ -95,7 +95,7 @@
     }
   });
   new MutationObserver(() => {
-    if (scheduled || !settings.showInlineIdmButtons) return;
+    if (scheduled || !settings.showInlineButtons) return;
     scheduled = true;
     setTimeout(refresh, 250);
   }).observe(document.documentElement, {

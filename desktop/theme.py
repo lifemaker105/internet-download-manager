@@ -44,7 +44,13 @@ QPushButton:disabled, QPushButton#primary:disabled { color: #8797ae; background:
 QLineEdit, QPlainTextEdit, QSpinBox, QComboBox { background: #fbfcff; border: 1px solid #cbd7ea;
                                               padding: 7px; border-radius: 6px; }
 QLineEdit:focus, QPlainTextEdit:focus, QSpinBox:focus, QComboBox:focus { border-color: #2762e3; }
-QComboBox QLineEdit { border: none; padding: 0; }
+QComboBox QLineEdit, QSpinBox QLineEdit { border: none; padding: 0; }
+QSpinBox { padding-right: 73px; min-height: 20px; }
+QSpinBox QToolButton { color: #164fca; background: #e4edff; border: none;
+                       border-radius: 4px; font-size: 18px; font-weight: 600; }
+QSpinBox QToolButton:hover, QSpinBox QToolButton:focus { background: #ccddff; }
+QSpinBox QToolButton:pressed { background: #245cde; color: white; }
+QSpinBox QToolButton:disabled { color: #8699b9; background: #f1f4fa; }
 QTableView { border: none; selection-background-color: #e6efff; selection-color: #153a7e;
              alternate-background-color: #f8faff; outline: none; }
 QTableView::item { padding: 6px; }

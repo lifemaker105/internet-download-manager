@@ -32,7 +32,7 @@ def test_popup_uses_runtime_messages_and_opens_options():
     popup = (EXT / "popup" / "popup.js").read_text(encoding="utf-8")
     assert "chrome.runtime.sendMessage" in popup
     assert "chrome.runtime.openOptionsPage" in popup
-    assert "IDM offline" in popup
+    assert "Spoolix offline" in popup
 
 
 def test_content_only_submits_trusted_clicks():

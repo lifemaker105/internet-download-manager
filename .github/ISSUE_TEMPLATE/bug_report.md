@@ -22,7 +22,7 @@ labels: bug
 - OS: [Windows 10/11, Ubuntu, macOS]
 - Python version:
 - Chrome version:
-- IDM version:
+- Spoolix version:
 
 ## Logs
 <!-- Paste relevant logs here -->

@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 from PyQt6.QtWidgets import (
     QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
-    QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget,
+    QPlainTextEdit, QPushButton, QSpinBox, QToolButton, QVBoxLayout, QWidget,
 )
 
 from core.inputs import destination, headers_for, http_url, text_value
@@ -37,8 +37,37 @@ class Folder(QWidget):
         return folder
 
 
+class StepBox(QSpinBox):
+    """Reserve space for explicit buttons independent of the Windows QSS arrow style."""
+
+    def __init__(self):
+        super().__init__()
+        self.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
+        self.minus = self._button("−", "Decrease", self.stepDown)
+        self.plus = self._button("+", "Increase", self.stepUp)
+        self.valueChanged.connect(self._update_buttons)
+
+    def _button(self, symbol, name, action):
+        button = QToolButton(self)
+        button.setText(symbol)
+        button.setAccessibleName(name)
+        button.setAutoRepeat(True)
+        button.clicked.connect(action)
+        return button
+
+    def _update_buttons(self):
+        self.minus.setEnabled(self.value() > self.minimum())
+        self.plus.setEnabled(self.value() < self.maximum())
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        for button, offset in ((self.minus, 67), (self.plus, 34)):
+            button.setGeometry(self.width() - offset, 3, 31, self.height() - 6)
+        self._update_buttons()
+
+
 def number(value, minimum, maximum):
-    box = QSpinBox()
+    box = StepBox()
     box.setRange(minimum, maximum)
     box.setValue(value)
     return box
@@ -47,7 +76,7 @@ def number(value, minimum, maximum):
 class Form(QDialog):
     def __init__(self, title, submit, parent):
         super().__init__(parent)
-        self.setWindowTitle(title)
+        self.setWindowTitle(f"{title} · Spoolix")
         self.setStyleSheet(STYLE)
         self.setMinimumWidth(530)
         layout = QVBoxLayout(self)

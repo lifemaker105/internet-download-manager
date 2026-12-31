@@ -1,4 +1,4 @@
-"""Prism desktop, authenticated headless daemon and browser setup."""
+"""Spoolix desktop, authenticated headless daemon and browser setup."""
 from __future__ import annotations
 
 import argparse
@@ -12,9 +12,7 @@ from pathlib import Path
 from desktop.api import runtime
 from desktop.config import RuntimeOptions
 from ipc.install import install_native_host
-from utils.legacy_config import (  # noqa: F401 - compatibility for existing Python callers
-    BatchedConfigSaver, deep_merge, get_default_config, get_theme_stylesheet, load_config, save_config,
-)
+from utils.paths import data_path
 
 
 @contextmanager
@@ -34,7 +32,7 @@ async def run_headless(options: RuntimeOptions) -> None:
     stop = asyncio.Event()
     with exit_signals(lambda: loop.call_soon_threadsafe(stop.set)):
         async with runtime(options) as (_, address):
-            print(f"Prism listening at {address}", flush=True)
+            print(f"Spoolix listening at {address}", flush=True)
             await stop.wait()
 
 
@@ -56,12 +54,12 @@ def run_gui(options: RuntimeOptions, *, tray: bool, minimized: bool) -> int:
         return 1
 
     app = QApplication([sys.argv[0]])
-    app.setApplicationName("Prism")
+    app.setApplicationName("Spoolix")
     bridge = DesktopBridge(options)
     window = MainWindow(bridge, tray=tray)
 
     def fatal(message):
-        QMessageBox.critical(window, "Prism could not run", message)
+        QMessageBox.critical(window, "Spoolix could not run", message)
         app.exit(1)
 
     bridge.fatal.connect(fatal)
@@ -85,13 +83,13 @@ def run_gui(options: RuntimeOptions, *, tray: bool, minimized: bool) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     defaults = RuntimeOptions()
-    parser = argparse.ArgumentParser(prog="idm", description="Prism download manager")
+    parser = argparse.ArgumentParser(prog="spoolix", description="Spoolix download manager")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--headless", action="store_true", help="Run the local API without Qt")
     mode.add_argument("--install-native-host", nargs="+", metavar="EXTENSION_ID",
                       help="Write a Chrome/Edge manifest for one or more extension IDs")
-    parser.add_argument("--manifest-dir", type=Path, default=Path.home() / ".idm")
-    parser.add_argument("--native-host-path", type=Path, help="Installed prism-native-host launcher")
+    parser.add_argument("--manifest-dir", type=Path, default=data_path("native-host"))
+    parser.add_argument("--native-host-path", type=Path, help="Installed spoolix-native-host launcher")
     parser.add_argument("--database", type=Path, default=defaults.database)
     parser.add_argument("--download-dir", type=Path, default=defaults.download_dir,
                         help="Initial folder until changed in Settings")
@@ -113,7 +111,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             return run_gui(options, tray=not args.no_tray, minimized=args.minimized)
     except (OSError, ValueError, RuntimeError) as exc:
-        print(f"Prism startup failed: {exc}", file=sys.stderr)
+        print(f"Spoolix startup failed: {exc}", file=sys.stderr)
         return 1
     return 0
 
