@@ -88,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--headless", action="store_true", help="Run the local API without Qt")
     mode.add_argument("--install-native-host", nargs="+", metavar="EXTENSION_ID",
                       help="Write a Chrome/Edge manifest for one or more extension IDs")
-    parser.add_argument("--manifest-dir", type=Path, default=data_path("native-host"))
+    parser.add_argument("--manifest-dir", type=Path)
     parser.add_argument("--native-host-path", type=Path, help="Installed spoolix-native-host launcher")
     parser.add_argument("--database", type=Path, default=defaults.database)
     parser.add_argument("--download-dir", type=Path, default=defaults.download_dir,
@@ -104,8 +104,10 @@ def main(argv: list[str] | None = None) -> int:
                              args.port, args.token_path)
     try:
         if args.install_native_host:
-            print(install_native_host(args.install_native_host, args.manifest_dir,
-                                      args.native_host_path))
+            manifest_dir = args.manifest_dir or data_path("native-host")
+            print(install_native_host(args.install_native_host, manifest_dir,
+                                      args.native_host_path,
+                                      register=args.manifest_dir is None))
         elif args.headless:
             asyncio.run(run_headless(options))
         else:
